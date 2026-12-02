@@ -1,6 +1,10 @@
+import os
+import time
+import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import requests                                   # NEW
+from fastapi import FastAPI, Request, BackgroundTasks   # CHANGED (added BackgroundTasks)
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -15,6 +19,33 @@ from loans_router import router as loans_router
 from dashboard_router import router as dashboard_router
 from excel_router import router as excel_router
 from monitoring_service import monitor_due_loans
+
+
+# =========================================================
+# PAN SIMULATOR WAKE-UP                                 # NEW
+# =========================================================
+
+PAN_URL = os.getenv("PAN_API_URL")   # e.g. https://pan-sim.onrender.com
+_last_pan_ping = 0.0
+
+
+def ping_pan():
+    """Wake the PAN simulator. Throttled to once per 5 minutes."""
+    global _last_pan_ping
+
+    if not PAN_URL:
+        return
+
+    if time.time() - _last_pan_ping < 300:
+        return
+
+    _last_pan_ping = time.time()
+
+    try:
+        requests.get(f"{PAN_URL}/health", timeout=70)
+        print("PAN simulator is awake.")
+    except Exception as e:
+        print(f"PAN wake-up ping failed (it may still be booting): {e}")
 
 
 # =========================================================
@@ -38,6 +69,9 @@ async def run_monitoring():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+
+    # NEW: as soon as this backend finishes booting, start waking PAN
+    threading.Thread(target=ping_pan, daemon=True).start()
 
     # Check once every day for loans
     # whose 30-day assessment is due.
@@ -96,8 +130,6 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
-import time
-from fastapi import Request
 
 @app.middleware("http")
 async def add_process_time(request: Request, call_next):
@@ -106,9 +138,18 @@ async def add_process_time(request: Request, call_next):
     elapsed_ms = (time.perf_counter() - start) * 1000
     response.headers["X-Process-Time-ms"] = f"{elapsed_ms:.1f}"
     return response
+
+
 # =========================================================
-# HOME
+# HEALTH + HOME
 # =========================================================
+
+# CHANGED: every frontend wake-up call also wakes the PAN simulator
+@app.get("/health")
+def health(background_tasks: BackgroundTasks):
+    background_tasks.add_task(ping_pan)
+    return {"status": "ok"}
+
 
 @app.get("/")
 def home():
