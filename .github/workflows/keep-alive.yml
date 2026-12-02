@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 5
     env:
       END_DATE: "2026-12-06"              # CHANGE: stop pinging after this date (UTC)
-      BACKEND_URL: "https://ai-powered-loan-default-prediction.onrender.com//health"
+      BACKEND_URL: "https://ai-powered-loan-default-prediction.onrender.com/health"
       PAN_URL: "https://pan-simulator.onrender.com/health" 
     steps:
       - name: Check end date
