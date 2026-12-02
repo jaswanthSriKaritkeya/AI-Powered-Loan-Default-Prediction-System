@@ -119,7 +119,7 @@ async def add_process_time(request: Request, call_next):
 # =========================================================
 
 # CHANGED: every frontend wake-up call also wakes the PAN simulator
-@app.get("/health")
+@app.get("/health", methods=["GET", "HEAD"])
 def health():
     return {"status": "ok"}
 

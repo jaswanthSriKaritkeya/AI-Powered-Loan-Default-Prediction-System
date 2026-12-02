@@ -2,7 +2,7 @@ name: Keep Render services awake
 
 on:
   schedule:
-    - cron: "3,13,23,33,43,53 * * * *"   # every 10 minutes, off the busy top-of-hour minutes
+    - cron: "1-59/5 * * * *"   # every 10 minutes, off the busy top-of-hour minutes
   workflow_dispatch:                      # manual "Run workflow" button
 
 jobs:
@@ -23,13 +23,13 @@ jobs:
           fi
 
       - name: Ping backend
-        if: steps.check.outputs.skip != 'true'
+        if: always() && steps.check.outputs.skip != 'true'
         run: |
           curl -fsS -o /dev/null -w "backend: HTTP %{http_code} in %{time_total}s\n" \
             --max-time 90 --retry 3 --retry-delay 20 --retry-all-errors "$BACKEND_URL"
 
       - name: Ping PAN simulator
-        if: steps.check.outputs.skip != 'true'
+        if: always() && steps.check.outputs.skip != 'true'
         run: |
           curl -fsS -o /dev/null -w "pan: HTTP %{http_code} in %{time_total}s\n" \
             --max-time 90 --retry 3 --retry-delay 20 --retry-all-errors "$PAN_URL"

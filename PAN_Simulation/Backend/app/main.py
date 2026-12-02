@@ -28,7 +28,7 @@ app.add_middleware(
 
 app.include_router(pan_router)
 
-@app.get("/health")
+@app.get("/health", methods=["GET", "HEAD"])
 def health():
     return {"status": "ok"}
 
