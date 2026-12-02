@@ -3,8 +3,7 @@ import time
 import threading
 from contextlib import asynccontextmanager
 
-import requests                                   # NEW
-from fastapi import FastAPI, Request, BackgroundTasks   # CHANGED (added BackgroundTasks)
+from fastapi import FastAPI, Request 
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -21,60 +20,35 @@ from excel_router import router as excel_router
 from monitoring_service import monitor_due_loans
 
 
-# =========================================================
-# PAN SIMULATOR WAKE-UP                                 # NEW
-# =========================================================
 
-PAN_URL = os.getenv("PAN_API_URL")   # e.g. https://pan-sim.onrender.com
-_last_pan_ping = 0.0
-
-
-def ping_pan():
-    """Wake the PAN simulator. Throttled to once per 5 minutes."""
-    global _last_pan_ping
-
-    if not PAN_URL:
-        return
-
-    if time.time() - _last_pan_ping < 300:
-        return
-
-    _last_pan_ping = time.time()
-
-    try:
-        requests.get(f"{PAN_URL}/health", timeout=70)
-        print("PAN simulator is awake.")
-    except Exception as e:
-        print(f"PAN wake-up ping failed (it may still be booting): {e}")
 
 
 # =========================================================
 # SCHEDULER
 # =========================================================
 
-scheduler = AsyncIOScheduler()
+scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
 
 
 async def run_monitoring():
 
     print("Starting loan risk monitoring...")
 
-    results = await monitor_due_loans()
+    try:
+        results = await monitor_due_loans()
 
-    print("Loan risk monitoring completed.")
+        print("Loan risk monitoring completed.")
 
-    for result in results:
-        print(result)
+        for result in results:
+            print(result)
+
+    except Exception as e:
+        print(f"Loan monitoring failed: {e}")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    # NEW: as soon as this backend finishes booting, start waking PAN
-    threading.Thread(target=ping_pan, daemon=True).start()
-
-    # Check once every day for loans
-    # whose 30-day assessment is due.
     scheduler.add_job(
         run_monitoring,
         trigger="interval",
@@ -146,8 +120,7 @@ async def add_process_time(request: Request, call_next):
 
 # CHANGED: every frontend wake-up call also wakes the PAN simulator
 @app.get("/health")
-def health(background_tasks: BackgroundTasks):
-    background_tasks.add_task(ping_pan)
+def health():
     return {"status": "ok"}
 
 
